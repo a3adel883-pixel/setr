@@ -509,11 +509,19 @@ window.SETR_QA = (function () {
   const TXT = {
     ask: { ar: 'اسأل سؤالك', en: 'Ask a question' },
     mine: { ar: 'أجوبتي', en: 'My answers' },
-    pub: { ar: 'أسئلة وأجوبة', en: 'Questions & answers' },
-    askTitle: { ar: 'اسأل سؤال مجهول', en: 'Ask anonymously' },
+    askTitle: { ar: 'اسأل سؤال للرد عليك بشكل خاص', en: 'Ask for a private reply' },
     askIntro: {
-      ar: 'اكتب سؤالك وهيوصل للدكتور من غير اسم ولا رقم. متكتبش اسمك ولا رقم تليفونك ولا أي حاجة تعرّف عنك. الإجابة بترجعلك هنا على نفس الجهاز، ولو السؤال مفيد ممكن يتنشر في الأسئلة العامة من غير أي بيانات.',
-      en: 'Write your question and it reaches the doctor with no name and no number. Do not type your name, phone number or anything that identifies you. The answer comes back here on this device, and if the question is useful it may be published in the public Q&A with no details.'
+      ar: 'لو دوست «ابعت السؤال»، نص سؤالك بيتبعت للسيرفر وبيتحفظ هناك عشان صاحب التطبيق يقراه ويرد عليه. الإجابة بتظهر في «أجوبتي» على نفس المتصفح. نشر الأسئلة للعامة متوقف دلوقتي. متكتبش اسمك ولا رقمك ولا أي حاجة تعرّف عنك.',
+      en: 'If you press “Send question”, your question is sent to a server and stored so the app owner can read and answer it. The answer appears in “My answers” in the same browser. Public posting is currently off. Do not include your name, number or anything that identifies you.'
+    },
+    privacy: { ar: 'سياسة الخصوصية', en: 'Privacy policy' },
+    deleteHelp: {
+      ar: 'لو عايز تمسح سؤال من السيرفر، دوس «امسح سؤالي» قبل ما تمسح بيانات المتصفح. مسح البيانات أو شيل التطبيق مش بيمسح نسخة السيرفر.',
+      en: 'To remove a question from the server, use “Delete my question” before clearing your browser data. Clearing browser data or removing the app does not delete the server copy.'
+    },
+    deleteMissing: {
+      ar: 'السيرفر ما أكدش مسح السؤال. حدّث القائمة أو جرّب تاني.',
+      en: 'The server did not confirm deletion. Refresh the list or try again.'
     },
     rules: {
       ar: 'قواعد سريعة: مفيش أسماء أو أرقام، مفيش أسئلة عن حالة طارئة (روح لدكتور فورًا)، والسؤال تعليمي مش تشخيص. الرد ممكن ياخد يوم أو يومين.',
@@ -531,9 +539,6 @@ window.SETR_QA = (function () {
     waiting: { ar: 'مستني رد الدكتور…', en: 'Waiting for the doctor\u2019s reply…' },
     del: { ar: 'امسح سؤالي', en: 'Delete my question' },
     delDone: { ar: 'اتمسح', en: 'Deleted' },
-    pubEmpty: { ar: 'لسه مفيش أسئلة منشورة.', en: 'No published questions yet.' },
-    report: { ar: 'بلّغ', en: 'Report' },
-    reported: { ar: 'وصل البلاغ، شكرًا.', en: 'Report received, thank you.' },
     err: { ar: 'حصلت مشكلة. جرّب تاني.', en: 'Something went wrong. Try again.' },
     topicNone: { ar: 'بدون موضوع', en: 'No topic' }
   };
@@ -583,19 +588,13 @@ window.SETR_QA = (function () {
     return text ? JSON.parse(text) : null;
   }
 
-  async function publicList() {
-    const u = CFG.url.replace(/\/$/, '') + '/rest/v1/public_qa?select=id,body,answer,answered_at&order=answered_at.desc&limit=50';
-    const r = await fetch(u, { headers: headers() });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
-  }
-
   /* ---------- views ---------- */
   function askView() {
     return '<div class="hero"><h2>' + esc(t('askTitle')) + '</h2><p>' + esc(t('askIntro')) + '</p></div>' +
       (online() ? '' : '<div class="warnbox"><strong>⚠</strong> ' + esc(t('offline')) + '</div>') +
       '<div class="card">' +
       '<div class="body">' +
+      '<p><a href="https://a3adel883-pixel.github.io/app-privacy/setr.html' + (isAr() ? '' : '#en') + '" target="_blank" rel="noopener noreferrer">' + esc(t('privacy')) + '</a></p>' +
       '<p class="hint" style="margin-bottom:10px">' + esc(t('rules')) + '</p>' +
       '<textarea id="qaBody" rows="5" maxlength="1200" placeholder="' + esc(t('ph')) + '" style="width:100%;font-family:inherit;font-size:15px;padding:12px;border:1px solid var(--line);border-radius:10px;resize:vertical"></textarea>' +
       '<div class="row" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">' +
@@ -609,21 +608,16 @@ window.SETR_QA = (function () {
 
   function mineView() {
     return '<div class="hero"><h2>' + esc(t('mine')) + '</h2><p>' + esc(isAr() ? 'أسئلتك من الجهاز ده وأجوبة الدكتور عليها.' : 'Your questions from this device and the doctor\u2019s answers.') + '</p></div>' +
+      '<p class="hint">' + esc(t('deleteHelp')) + '</p>' +
       '<div id="qaMine"><div class="empty">…</div></div>';
-  }
-
-  function pubView() {
-    return '<div class="hero"><h2>' + esc(t('pub')) + '</h2><p>' + esc(isAr() ? 'أسئلة اختار الدكتور ينشرها بعد ما جاوبها، من غير أي بيانات شخصية.' : 'Questions the doctor chose to publish after answering, with no personal details.') + '</p></div>' +
-      '<div id="qaPub"><div class="empty">…</div></div>';
   }
 
   function card(q, opts) {
     const ans = q.answer ? '<div class="body" style="margin-top:8px;border-inline-start:3px solid var(--brand);padding-inline-start:10px">' + esc(q.answer) + '</div>' : '';
     const waiting = !q.answer ? '<div class="hint">' + esc(t('waiting')) + '</div>' : '';
     const del = opts && opts.del ? '<button class="btn" data-del="' + esc(q.id) + '" style="font-size:12.5px;padding:6px 12px">' + esc(t('del')) + '</button>' : '';
-    const rep = opts && opts.rep ? '<button class="link" data-rep="' + esc(q.id) + '" style="font-size:12px">' + esc(t('report')) + '</button>' : '';
     return '<div class="card"><h3>' + esc(q.body) + '</h3>' + ans + waiting +
-      '<div class="meta">' + del + rep + '</div></div>';
+      '<div class="meta">' + del + '</div></div>';
   }
 
   async function loadMine() {
@@ -633,20 +627,11 @@ window.SETR_QA = (function () {
       const rows = await rpc('my_answers', { p_token: token() });
       box.innerHTML = (rows && rows.length) ? rows.map((q) => card(q, { del: true })).join('') : '<div class="empty">' + esc(t('mineEmpty')) + '</div>';
       box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
-        try { await rpc('delete_my_question', { p_id: b.dataset.del, p_token: token() }); toast(t('delDone')); loadMine(); }
-        catch (e) { toast(t('err')); }
-      }));
-    } catch (e) { box.innerHTML = '<div class="empty">' + esc(t('err')) + '</div>'; }
-  }
-
-  async function loadPub() {
-    const box = $('qaPub'); if (!box) return;
-    if (!online()) { box.innerHTML = '<div class="empty">' + esc(t('offline')) + '</div>'; return; }
-    try {
-      const rows = await publicList();
-      box.innerHTML = (rows && rows.length) ? rows.map((q) => card(q, { rep: true })).join('') : '<div class="empty">' + esc(t('pubEmpty')) + '</div>';
-      box.querySelectorAll('[data-rep]').forEach((b) => b.addEventListener('click', async () => {
-        try { await rpc('report_answer', { p_id: b.dataset.rep, p_token: token() }); toast(t('reported')); }
+        try {
+          const deleted = await rpc('delete_my_question', { p_id: b.dataset.del, p_token: token() });
+          toast(t(deleted === true ? 'delDone' : 'deleteMissing'));
+          loadMine();
+        }
         catch (e) { toast(t('err')); }
       }));
     } catch (e) { box.innerHTML = '<div class="empty">' + esc(t('err')) + '</div>'; }
@@ -678,13 +663,11 @@ window.SETR_QA = (function () {
     const v = $('view');
     if (kind === 'ask') { v.innerHTML = askView(); bindAsk(); }
     else if (kind === 'mine') { v.innerHTML = mineView(); loadMine(); }
-    else if (kind === 'pub') { v.innerHTML = pubView(); loadPub(); }
   }
 
   const NAV = [
     { kind: 'ask', ar: 'اسأل سؤالك', en: 'Ask a question', svg: '<path d="M4 20l4-1 9-9-3-3-9 9-1 4z"/><path d="M14 6l3 3"/>' },
     { kind: 'mine', ar: 'أجوبتي', en: 'My answers', svg: '<path d="M4 5h16v10H8l-4 4z"/>' },
-    { kind: 'pub', ar: 'أسئلة وأجوبة', en: 'Q&A', svg: '<path d="M8 9h8M8 13h5"/><path d="M4 5h16v10H8l-4 4z"/>' }
   ];
 
   function navButtons() {
@@ -779,8 +762,8 @@ window.SETR_QA = (function () {
     $('langBtn').textContent = lang === 'ar' ? 'EN' : 'ع';
     $('gateTitle').textContent = lang === 'ar' ? 'محتوى تعليمي للبالغين' : 'Educational content for adults';
     $('gateBody').textContent = lang === 'ar'
-      ? 'التطبيق ده معلومات صحية موثوقة عن الصحة الجنسية، مكتوبة بأسلوب علمي ومحترم. مفيش صور أو محتوى صريح، ومفيش أي حاجة بتتبعت من جهازك. المحتوى مناسب من ١٨ سنة وطالع، ومش بديل عن استشارة دكتور.'
-      : 'This app holds reliable sexual-health information, written in a clinical and respectful way. There are no images and nothing explicit, and nothing leaves your device. The content is for adults 18 and over, and is not a substitute for a doctor.';
+      ? 'التطبيق ده معلومات عن الصحة الجنسية للبالغين من سن ١٨ سنة، ومش بديل عن استشارة دكتور. لو بعت سؤال، نصّه بيتبعت للسيرفر وبيتحفظ هناك. نشر الأسئلة للعامة متوقف دلوقتي.'
+      : 'Setr provides sexual-health information for adults 18 and older. It is not a substitute for medical advice. If you send a question, its text is sent to a server and stored there. Public posting is currently off.';
     $('gateYes').textContent = t('gateYes');
     $('gateNo').textContent = t('gateNo');
     $('gateNote').textContent = lang === 'ar'
@@ -898,7 +881,7 @@ window.SETR_QA = (function () {
 
   function render() {
     const v = $('view');
-    if (current.kind === 'ask' || current.kind === 'mine' || current.kind === 'pub') {
+    if (current.kind === 'ask' || current.kind === 'mine') {
       if (window.SETR_QA) window.SETR_QA.render(current.kind);
       return;
     }
